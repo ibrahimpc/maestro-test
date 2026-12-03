@@ -2,7 +2,7 @@ version: "0.2"
 runson: android
 autosplit: true
 concurrency: 1
-dynamicAllocation: true
+dynamicAllocation: false
 
 runtime:
   - language: java
@@ -16,7 +16,7 @@ framework:
     isRealMobile: true
     platformName: android
     # The app to test
-    appPath: app/app.apk
+    appPath: lt://APP10160381441796311974975645
     buildName: maestro-login
     region: ap
     queueTimeout: 600
@@ -36,7 +36,7 @@ pre:
 
 testDiscovery:
   type: raw
-  mode: static
+  mode: dynamic
   command: ls .maestro/*.yaml
 
 testRunnerCommand: ./scripts/run-test.sh $test
