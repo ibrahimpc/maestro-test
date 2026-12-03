@@ -1,0 +1,52 @@
+version: "0.2"
+runson: android
+autosplit: true
+concurrency: 1
+dynamicAllocation: true
+
+runtime:
+  - language: java
+    version: "21"
+
+framework:
+  name: raw
+  args:
+    # Real phone: "model-Android version"
+    devices: ["Pixel 6-14"]
+    isRealMobile: true
+    platformName: android
+    # The app to test
+    appPath: app/app.apk
+    buildName: maestro-login
+    region: ap
+    queueTimeout: 600
+    disableReleaseDevice: true
+    reservation: false
+    network: true
+    video: true
+    deviceLog: true
+
+env:
+  MAESTRO: true
+  MAESTRO_LOGS_DIR: MaestroLogs
+
+pre:
+  - chmod +x ./scripts/setup.sh ./scripts/run-test.sh
+  - ./scripts/setup.sh
+
+testDiscovery:
+  type: raw
+  mode: static
+  command: ls .maestro/*.yaml
+
+testRunnerCommand: ./scripts/run-test.sh $test
+
+frameworkStatusOnly: true
+
+report: true
+partialReports:
+  - location: .
+    type: xml
+    frameworkName: junit
+
+jobLabel: ["maestro", "android", "login"]

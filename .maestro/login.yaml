@@ -1,0 +1,42 @@
+appId: com.rogerandmaryapp
+name: Login with password
+env:
+  EMAIL: irfan@gmail.com
+  PASSWORD: "1234"
+---
+# Start from a clean, logged-out app
+- launchApp:
+    clearState: true
+
+# Email box: "Please enter your email" (master) or "Email address" (circla)
+- scrollUntilVisible:
+    element:
+      text: "Please enter your email|Email address"
+      index: 0
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: "Please enter your email|Email address"
+    index: 0
+- inputText: ${EMAIL}
+- hideKeyboard
+
+# Switch to password login
+- scrollUntilVisible:
+    element: "I know my password"
+    direction: DOWN
+- tapOn: "I know my password"
+
+# Password box
+- scrollUntilVisible:
+    element: "Password"
+    direction: DOWN
+- tapOn: "Password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+
+# Button: "Connect" (master) or "Sign in" (circla)
+- scrollUntilVisible:
+    element: "Connect|Sign in"
+    direction: DOWN
+- tapOn: "Connect|Sign in"
