@@ -2,7 +2,7 @@ version: "0.2"
 runson: android
 autosplit: true
 concurrency: 1
-dynamicAllocation: true
+dynamicAllocation: false
 
 runtime:
   - language: java
@@ -35,8 +35,7 @@ pre:
   - ./scripts/setup.sh
 
 testDiscovery:
-  type: raw
-  mode: static
+  mode: remote
   command: ls .maestro/*.yaml
 
 testRunnerCommand: ./scripts/run-test.sh $test
