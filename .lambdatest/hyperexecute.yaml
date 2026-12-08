@@ -1,8 +1,13 @@
 version: "0.2"
+
+# Put jobs in this TestMu project
+project:
+  name: "ibrahimpc/maestro-test"
+
 runson: android
 autosplit: true
 concurrency: 1
-dynamicAllocation: false
+dynamicAllocation: true
 
 runtime:
   - language: java
@@ -11,8 +16,8 @@ runtime:
 framework:
   name: raw
   args:
-    # Real phone: "model-Android version"
-    devices: ["Pixel 6-14"]
+    # Any available real phone. For one model, use "model-Android version", like "Pixel 6-14"
+    devices: [".*-.*"]
     isRealMobile: true
     platformName: android
     # The app to test
@@ -35,6 +40,7 @@ pre:
   - ./scripts/setup.sh
 
 testDiscovery:
+  type: raw
   mode: remote
   command: ls .maestro/*.yaml
 

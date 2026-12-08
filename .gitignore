@@ -1,3 +1,9 @@
 .DS_Store
 MaestroLogs/
 report.xml
+hyperexecute
+hyperexecute-cli.log
+.hyperexecute/
+.updatedhyperexecute.yaml
+.lambdatest/mask-*.yaml
+hyperexecute-code-*.zip
