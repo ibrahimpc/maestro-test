@@ -41,7 +41,7 @@ pre:
 
 testDiscovery:
   type: raw
-  mode: static
+  mode: remote
   command: ls .maestro/*.yaml
 
 testRunnerCommand: ./scripts/run-test.sh $test
