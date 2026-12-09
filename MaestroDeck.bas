@@ -42,6 +42,9 @@ Private C_GREEN As Long, C_TEAL As Long, C_VIOLET As Long, C_PURPLE As Long
 Private C_GREY As Long, C_MUTED As Long, C_WHITE As Long, C_RED As Long
 Private gCount As Long
 Private gNote As String
+Private gFollow As Collection   ' shapes that could not be grouped: leader name -> follower names
+Private gGroupMode As Long      ' 0 = not tried yet, 1 = Range.Group works, 2 = select+group works, 3 = no grouping
+Private gAnimFail As Long       ' animations PowerPoint refused to add
 
 '=====================================================================
 '  MAIN
@@ -54,11 +57,18 @@ Public Sub BuildMaestroDeck()
     InitColors
     gCount = 0
     gNote = ""
+    gGroupMode = 0
+    gAnimFail = 0
+    Set gFollow = New Collection
 
     stage = "the new presentation"
     Set pres = Presentations.Add(msoTrue)
     pres.PageSetup.SlideWidth = 960
     pres.PageSetup.SlideHeight = 540
+    ' PowerPoint for Mac only groups shapes in the window it is showing
+    On Error Resume Next
+    pres.Windows(1).Activate
+    On Error GoTo Failed
 
     stage = "slide 1 (Title)": Slide1_Title pres
     stage = "slide 2 (Code)": Slide2_Code pres
@@ -68,6 +78,15 @@ Public Sub BuildMaestroDeck()
     stage = "slide 6 (CI Pipeline)": Slide6_CI pres
     stage = "slide 7 (Roadmap)": Slide7_Roadmap pres
     stage = "slide 8 (Summary)": Slide8_Summary pres
+
+    On Error Resume Next
+    pres.Windows(1).Selection.Unselect
+    pres.Windows(1).View.GotoSlide 1
+    On Error GoTo Failed
+    If gAnimFail > 0 Then
+        gNote = gNote & vbCr & vbCr & gAnimFail & " animation(s) were not supported by this " & _
+                "PowerPoint version and were skipped."
+    End If
 
     MsgBox "Your Maestro deck is ready (8 slides)." & vbCr & _
            "Save it as .pptx, then start the slide show to see the animations." & _
@@ -188,10 +207,10 @@ Private Sub Slide2_Code(pres As Presentation)
 
     ' Animations
     Anim sld, ttl, msoAnimEffectWipe, 3, 0, 0.6, msoAnimDirectionLeft
-    Anim sld, lCard, msoAnimEffectFly, 3, 0, 0.6, msoAnimDirectionLeft
+    Anim sld, lCard, msoAnimEffectWipe, 3, 0, 0.6, msoAnimDirectionLeft
     Anim sld, jv, msoAnimEffectWipe, 3, 0, 2.6, msoAnimDirectionUp
     Anim sld, vs, msoAnimEffectGrowAndTurn, 1, 0, 0.6
-    Anim sld, rCard, msoAnimEffectFly, 3, 0, 0.6, msoAnimDirectionRight
+    Anim sld, rCard, msoAnimEffectWipe, 3, 0, 0.6, msoAnimDirectionRight
     For i = 0 To UBound(yaml)
         If i = 0 Then
             Anim sld, yl(i), msoAnimEffectWipe, 3, 0, 0.25, msoAnimDirectionLeft
@@ -268,9 +287,9 @@ Private Sub Slide3_Build(pres As Presentation)
     Anim sld, b2, msoAnimEffectWipe, 2, 0, 1.3, msoAnimDirectionLeft
     Anim sld, ck, msoAnimEffectZoom, 2, 1.3, 0.4
     Pulse sld, ck, 2, 1.8, 120, 1
-    Anim sld, c1, msoAnimEffectFly, 2, 2.2, 0.5, msoAnimDirectionBottom
-    Anim sld, c2, msoAnimEffectFly, 2, 2.5, 0.5, msoAnimDirectionBottom
-    Anim sld, c3, msoAnimEffectFly, 2, 2.8, 0.5, msoAnimDirectionBottom
+    Anim sld, c1, msoAnimEffectRiseUp, 2, 2.2, 0.5
+    Anim sld, c2, msoAnimEffectRiseUp, 2, 2.5, 0.5
+    Anim sld, c3, msoAnimEffectRiseUp, 2, 2.8, 0.5
 
     SetNotes sld, "No Java project, no compile step, no driver setup - a test is a short YAML file." & vbCr & _
         "Maestro Studio shows the app live: click an element and get the test step." & vbCr & _
@@ -284,7 +303,7 @@ Private Sub Slide4_Run(pres As Presentation)
     Const PI As Double = 3.14159265358979
     Dim sld As Slide, ttl As Shape
     Dim stem As Shape, btnTop As Shape, btnSide As Shape, ring As Shape, tick As Shape
-    Dim body As Shape, h1 As Shape, h2 As Shape, hand As Shape, hub As Shape
+    Dim body As Shape, hand As Shape, hub As Shape
     Dim gring As Shape, ck As Shape, sp1 As Shape, sp2 As Shape, sp3 As Shape
     Dim c1 As Shape, c2 As Shape, c3 As Shape
     Dim arr() As Variant, i As Long, a As Double, r1 As Single
@@ -309,10 +328,11 @@ Private Sub Slide4_Run(pres As Presentation)
     Next i
     Set body = GrpNames(sld, arr)
 
-    ' Hand (a visible half + an invisible half, so it spins around the centre)
-    Set h1 = Shp(sld, msoShapeRoundedRectangle, cx - 3, cy - 92, 6, 92, C_WHITE)
-    Set h2 = Shp(sld, msoShapeRectangle, cx - 3, cy, 6, 92, C_BG, -1, 0, 1)
-    Set hand = Grp(sld, h1, h2)
+    ' Hand: a thin pie wedge. Its box is centred on the stopwatch, so it
+    ' spins around the centre without needing a group.
+    Set hand = Shp(sld, msoShapePie, cx - 92, cy - 92, 184, 184, C_WHITE)
+    hand.Adjustments(1) = 267
+    hand.Adjustments(2) = 273
     Set hub = Shp(sld, msoShapeOval, cx - 9, cy - 9, 18, 18, C_GREEN)
 
     ' Green "done" ring + check
@@ -342,9 +362,9 @@ Private Sub Slide4_Run(pres As Presentation)
     Anim sld, gring, msoAnimEffectFade, 3, 0, 0.4
     Anim sld, ck, msoAnimEffectZoom, 2, 0.1, 0.4
     Pulse sld, ck, 3, 0, 120, 1
-    Anim sld, c1, msoAnimEffectFly, 3, 0, 0.5, msoAnimDirectionRight
-    Anim sld, c2, msoAnimEffectFly, 2, 0.25, 0.5, msoAnimDirectionRight
-    Anim sld, c3, msoAnimEffectFly, 2, 0.5, 0.5, msoAnimDirectionRight
+    Anim sld, c1, msoAnimEffectRiseUp, 3, 0, 0.5
+    Anim sld, c2, msoAnimEffectRiseUp, 2, 0.25, 0.5
+    Anim sld, c3, msoAnimEffectRiseUp, 2, 0.5, 0.5
 
     SetNotes sld, "Maestro waits for the screen to be ready automatically - no hard-coded sleeps." & vbCr & _
         "There is no Appium server to start or maintain." & vbCr & _
@@ -396,16 +416,16 @@ Private Sub Slide5_Demo(pres As Presentation)
     Anim sld, sub1, msoAnimEffectFade, 2, 0.3, 0.6
     Anim sld, frm, msoAnimEffectRiseUp, 2, 0.2, 0.8
     If vid Is Nothing Then
-        Anim sld, b1, msoAnimEffectFly, 3, 0, 0.5, msoAnimDirectionLeft
+        Anim sld, b1, msoAnimEffectRiseUp, 3, 0, 0.5
         base = 0
     Else
         Anim sld, vid, msoAnimEffectFade, 2, 1, 0.3
         PlayVideo sld, vid
-        Anim sld, b1, msoAnimEffectFly, 2, 0.4, 0.5, msoAnimDirectionLeft
+        Anim sld, b1, msoAnimEffectRiseUp, 2, 0.4, 0.5
         base = 0.4
     End If
-    Anim sld, b2, msoAnimEffectFly, 2, base + 0.3, 0.5, msoAnimDirectionLeft
-    Anim sld, b3, msoAnimEffectFly, 2, base + 0.6, 0.5, msoAnimDirectionLeft
+    Anim sld, b2, msoAnimEffectRiseUp, 2, base + 0.3, 0.5
+    Anim sld, b3, msoAnimEffectRiseUp, 2, base + 0.6, 0.5
     Pulse sld, dot, 2, 0, 135, 30
 
     SetNotes sld, "Play the login demo." & vbCr & _
@@ -467,9 +487,9 @@ Private Sub Slide6_CI(pres As Presentation)
     Anim sld, mg, msoAnimEffectWipe, 3, 0, 0.5, msoAnimDirectionLeft
     Pulse sld, n4, 3, 0, 112, 1
     ' Chips
-    Anim sld, c1, msoAnimEffectFly, 1, 0, 0.5, msoAnimDirectionBottom
-    Anim sld, c2, msoAnimEffectFly, 2, 0.25, 0.5, msoAnimDirectionBottom
-    Anim sld, c3, msoAnimEffectFly, 2, 0.5, 0.5, msoAnimDirectionBottom
+    Anim sld, c1, msoAnimEffectRiseUp, 1, 0, 0.5
+    Anim sld, c2, msoAnimEffectRiseUp, 2, 0.25, 0.5
+    Anim sld, c3, msoAnimEffectRiseUp, 2, 0.5, 0.5
 
     SetNotes sld, "Our pipeline stays as it is. We add one stage next to the Selenium tests." & vbCr & _
         "That stage runs one command:" & vbCr & _
@@ -560,6 +580,7 @@ Private Function NewSlide(pres As Presentation) As Slide
     On Error Resume Next
     sld.SlideShowTransition.EntryEffect = ppEffectFadeSmoothly
     sld.SlideShowTransition.Duration = 0.8
+    pres.Windows(1).View.GotoSlide sld.SlideIndex
     On Error GoTo 0
     Set NewSlide = sld
 End Function
@@ -834,8 +855,9 @@ End Function
 '---------------------------------------------------------------------
 Private Function Anim(sld As Slide, s As Shape, ByVal fx As MsoAnimEffect, ByVal trig As Long, _
                       Optional ByVal dly As Single = 0, Optional ByVal dur As Single = 0.5, _
-                      Optional ByVal dirn As Long = -1) As Effect
-    Dim tr As MsoAnimTriggerType, e As Effect
+                      Optional ByVal dirn As Long = -1, Optional ByVal extra As Long = 0, _
+                      Optional ByVal v1 As Single = 0, Optional ByVal v2 As Single = 0) As Effect
+    Dim tr As MsoAnimTriggerType, e As Effect, f As Variant, i As Long
     If trig = 2 Then
         tr = msoAnimTriggerWithPrevious
     ElseIf trig = 1 And Not AUTO_PLAY Then
@@ -843,32 +865,56 @@ Private Function Anim(sld As Slide, s As Shape, ByVal fx As MsoAnimEffect, ByVal
     Else
         tr = msoAnimTriggerAfterPrevious
     End If
-    Set e = sld.TimeLine.MainSequence.AddEffect(s, fx, msoAnimateLevelNone, tr)
+    Set e = AddOne(sld, s, fx, tr, dly, dur, dirn, extra, v1, v2)
+    ' Parts that could not be grouped move together with their leader
+    f = Followers(s.Name)
+    If IsArray(f) Then
+        For i = LBound(f) To UBound(f)
+            AddOne sld, sld.Shapes(CStr(f(i))), fx, msoAnimTriggerWithPrevious, dly, dur, dirn, extra, v1, v2
+        Next i
+    End If
+    Set Anim = e
+End Function
+
+' extra: 0 = plain, 1 = pulse (v1 = grow %, v2 = repeats), 2 = spin (v1 = degrees)
+Private Function AddOne(sld As Slide, s As Shape, ByVal fx As MsoAnimEffect, ByVal tr As MsoAnimTriggerType, _
+                        ByVal dly As Single, ByVal dur As Single, ByVal dirn As Long, _
+                        ByVal extra As Long, ByVal v1 As Single, ByVal v2 As Single) As Effect
+    Dim e As Effect
     On Error Resume Next
+    Set e = sld.TimeLine.MainSequence.AddEffect(s, fx, msoAnimateLevelNone, tr)
+    If e Is Nothing And extra = 0 Then
+        ' effect not supported here: use a simple fade instead
+        Err.Clear
+        Set e = sld.TimeLine.MainSequence.AddEffect(s, msoAnimEffectFade, msoAnimateLevelNone, tr)
+    End If
+    If e Is Nothing Then
+        gAnimFail = gAnimFail + 1
+        Exit Function
+    End If
     e.Timing.Duration = dur
     e.Timing.TriggerDelayTime = dly
     If dirn >= 0 Then e.EffectParameters.Direction = dirn
+    If extra = 1 Then
+        e.Behaviors(1).ScaleEffect.ByX = v1
+        e.Behaviors(1).ScaleEffect.ByY = v1
+        e.Timing.AutoReverse = msoTrue
+        e.Timing.RepeatCount = v2
+    ElseIf extra = 2 Then
+        e.Behaviors(1).RotationEffect.By = v1
+        e.Timing.Decelerate = 0.7
+    End If
     On Error GoTo 0
-    Set Anim = e
+    Set AddOne = e
 End Function
 
 Private Sub Pulse(sld As Slide, s As Shape, ByVal trig As Long, Optional ByVal dly As Single = 0, _
                   Optional ByVal pct As Single = 115, Optional ByVal reps As Long = 1)
-    Dim e As Effect
-    Set e = Anim(sld, s, msoAnimEffectGrowShrink, trig, dly, 0.35)
-    On Error Resume Next
-    e.Behaviors(1).ScaleEffect.ByX = pct
-    e.Behaviors(1).ScaleEffect.ByY = pct
-    e.Timing.AutoReverse = msoTrue
-    e.Timing.RepeatCount = reps
+    Anim sld, s, msoAnimEffectGrowShrink, trig, dly, 0.35, -1, 1, pct, reps
 End Sub
 
 Private Sub Spin(sld As Slide, s As Shape, ByVal trig As Long, ByVal dur As Single, ByVal deg As Single)
-    Dim e As Effect
-    Set e = Anim(sld, s, msoAnimEffectSpin, trig, 0, dur)
-    On Error Resume Next
-    e.Behaviors(1).RotationEffect.By = deg
-    e.Timing.Decelerate = 0.7
+    Anim sld, s, msoAnimEffectSpin, trig, 0, dur, -1, 2, deg
 End Sub
 
 Private Sub AddGlow(s As Shape, ByVal c As Long, ByVal r As Single)
@@ -1009,8 +1055,105 @@ Private Function Grp(sld As Slide, ParamArray parts() As Variant) As Shape
     Set Grp = GrpNames(sld, arr)
 End Function
 
+' Groups the named shapes. PowerPoint for Mac sometimes refuses
+' ShapeRange.Group, so this tries, in order:
+'   1. Shapes.Range(names).Group
+'   2. selecting the shapes in the window and grouping the selection
+'   3. no group: the first shape becomes the "leader" and the others
+'      copy every animation given to it (see Anim), so it still
+'      looks like one object in the slide show.
 Private Function GrpNames(sld As Slide, arr As Variant) As Shape
-    Set GrpNames = Named(sld.Shapes.Range(arr).Group)
+    Dim allNames As Variant, g As Shape
+    allNames = ExpandNames(arr)
+    If gGroupMode <> 3 Then Set g = TryGroup(sld, allNames)
+    If Not g Is Nothing Then
+        Set GrpNames = Named(g)
+    Else
+        gGroupMode = 3
+        Set GrpNames = MakeLeader(sld, allNames)
+    End If
+End Function
+
+Private Function TryGroup(sld As Slide, names As Variant) As Shape
+    Dim g As Shape
+    If gGroupMode <= 1 Then
+        On Error Resume Next
+        Set g = sld.Shapes.Range(names).Group
+        On Error GoTo 0
+        If Not g Is Nothing Then
+            gGroupMode = 1
+            Set TryGroup = g
+            Exit Function
+        End If
+    End If
+    Set g = GroupBySelection(sld, names)
+    If Not g Is Nothing Then gGroupMode = 2
+    Set TryGroup = g
+End Function
+
+Private Function GroupBySelection(sld As Slide, names As Variant) As Shape
+    Dim w As DocumentWindow, i As Long
+    On Error GoTo Nope
+    Set w = sld.Parent.Windows(1)
+    w.Activate
+    w.View.GotoSlide sld.SlideIndex
+    For i = LBound(names) To UBound(names)
+        If i = LBound(names) Then
+            sld.Shapes(CStr(names(i))).Select msoTrue
+        Else
+            sld.Shapes(CStr(names(i))).Select msoFalse
+        End If
+    Next i
+    Set GroupBySelection = w.Selection.ShapeRange.Group
+    Exit Function
+Nope:
+    Set GroupBySelection = Nothing
+End Function
+
+Private Function MakeLeader(sld As Slide, names As Variant) As Shape
+    Dim lead As String, rest() As Variant, i As Long, n As Long
+    lead = CStr(names(LBound(names)))
+    n = UBound(names) - LBound(names)
+    If n > 0 Then
+        ReDim rest(0 To n - 1)
+        For i = 1 To n
+            rest(i - 1) = names(LBound(names) + i)
+        Next i
+        On Error Resume Next
+        gFollow.Remove lead
+        On Error GoTo 0
+        gFollow.Add rest, lead
+    End If
+    Set MakeLeader = sld.Shapes(lead)
+End Function
+
+' Names plus the followers of any name that leads an ungrouped set
+Private Function ExpandNames(arr As Variant) As Variant
+    Dim outArr() As Variant, n As Long, i As Long, j As Long, f As Variant
+    ReDim outArr(0 To 7)
+    For i = LBound(arr) To UBound(arr)
+        AddTo outArr, n, arr(i)
+        f = Followers(CStr(arr(i)))
+        If IsArray(f) Then
+            For j = LBound(f) To UBound(f)
+                AddTo outArr, n, f(j)
+            Next j
+        End If
+    Next i
+    ReDim Preserve outArr(0 To n - 1)
+    ExpandNames = outArr
+End Function
+
+Private Sub AddTo(ByRef outArr() As Variant, ByRef n As Long, ByVal v As Variant)
+    If n > UBound(outArr) Then ReDim Preserve outArr(0 To n * 2)
+    outArr(n) = v
+    n = n + 1
+End Sub
+
+Private Function Followers(ByVal nm As String) As Variant
+    Followers = Empty
+    On Error Resume Next
+    Followers = gFollow(nm)
 End Function
 
 Private Sub SetNotes(sld As Slide, ByVal s As String)
