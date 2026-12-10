@@ -1,4 +1,4 @@
-version: "0.1"
+version: "0.2"
 
 # Put jobs in this TestMu project
 project:
@@ -41,7 +41,7 @@ pre:
 
 testDiscovery:
   type: raw
-  mode: remote
+  mode: static
   command: ls .maestro/*.yaml
 
 testRunnerCommand: ./scripts/run-test.sh $test
